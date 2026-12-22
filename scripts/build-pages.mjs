@@ -3,7 +3,6 @@
 // in-memory database, so both hosts render identical HTML. Admin, signing and the API stay on the Worker.
 //   SITE_URL         public address, e.g. https://alekryker.github.io/Estateroiet
 //   ESTATE_API_BASE  origin of the deployed Worker; empty = no backend connected yet
-//   ESTATE_LINE_URL  optional LINE link shown while no backend is connected
 import {cp,mkdir,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -15,9 +14,7 @@ const DEFAULT_SITE='https://alekryker.github.io/Estateroiet';
 const site=(process.env.SITE_URL||DEFAULT_SITE).replace(/\/+$/,'');
 const base=new URL(site).pathname.replace(/\/+$/,'');
 const api=process.env.ESTATE_API_BASE?new URL(process.env.ESTATE_API_BASE).origin:'';
-const lineUrl=process.env.ESTATE_LINE_URL||'';
 if(api&&!api.startsWith('https://')&&!api.startsWith('http://localhost')&&!api.startsWith('http://127.0.0.1'))throw new Error('ESTATE_API_BASE must use https');
-if(lineUrl&&!/^https:\/\/(lin\.ee|line\.me|page\.line\.me)\//.test(lineUrl))throw new Error('ESTATE_LINE_URL must be a lin.ee or line.me link');
 
 // 1. Published listings. A failure stops the build, which leaves the current site online.
 let listings=[];
@@ -41,6 +38,7 @@ await build({
 export {GET as browse} from './app/browse/[slug]/route';
 export {GET as property} from './app/property/[id]/route';
 export {GET as guide} from './app/guide/route';
+export {GET as privacy} from './app/privacy/route';
 export {GET as sitemap} from './app/sitemap.xml/route';`,resolveDir:root,loader:'ts'},
  bundle:true,format:'esm',platform:'node',outfile:join(work,'routes.mjs'),logLevel:'warning',
  plugins:[{name:'worker-env',setup(b){b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'env',namespace:'worker-env'}));b.onLoad({filter:/.*/,namespace:'worker-env'},()=>({contents:'export const env=globalThis.__ESTATE_ENV__'}))}}],
@@ -49,7 +47,7 @@ const routes=await import(pathToFileURL(join(work,'routes.mjs')).href);
 
 // 3. Static files. Admin and signing pages only work next to the API, so they are not copied.
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
-for(const f of ['app.js','rental-example.js','style.css','seo.css','favicon.svg','images'])await cp(join(root,'public',f),join(out,f),{recursive:true});
+for(const f of ['app.js','contact.js','rental-example.js','style.css','seo.css','favicon.svg','images'])await cp(join(root,'public',f),join(out,f),{recursive:true});
 const example='examples/ESTATE-ROIET-Broker-Agreement-Example.pdf';
 await cp(join(root,'public',example),join(out,example));
 const put=async(path,text)=>{const f=join(out,path);await mkdir(dirname(f),{recursive:true});await writeFile(f,text)};
@@ -59,7 +57,7 @@ const localize=html=>html.replaceAll(DEFAULT_SITE,site)
  .replace(/((?:href|src)=")\/(?!\/)/g,(_,a)=>a+base+'/');
 const emit=async(path,res,status=200)=>{if(res.status!==status)throw new Error(path+' rendered with status '+res.status);await put(path,localize(await res.text()))};
 await put('index.html',localize(await readFile(join(root,'public/index.html'),'utf8')));
-await put('config.js','window.ESTATE_CONFIG='+JSON.stringify({base,api,backend:Boolean(api),lineUrl})+';\n');
+await put('config.js','window.ESTATE_CONFIG='+JSON.stringify({base,api,backend:Boolean(api)})+';\n');
 
 // 4. SEO pages. GitHub Pages serves browse/rent.html at /browse/rent, so URLs stay the same.
 const req=new Request(site);
@@ -67,6 +65,7 @@ for(const slug of [...Object.keys(routes.browsePages),...Object.keys(routes.dist
 const published=await routes.properties();
 for(const p of published)await emit('property/'+p.id+'.html',await routes.property(req,{params:Promise.resolve({id:p.id})}));
 await emit('guide.html',await routes.guide());
+await emit('privacy.html',await routes.privacy());
 await emit('sitemap.xml',await routes.sitemap());
 const home='<a class="primary" href="/index.html">กลับหน้าแรก</a>';
 await emit('404.html',routes.page({title:'ไม่พบหน้าที่ต้องการ',description:'กลับไปค้นหาทรัพย์ในร้อยเอ็ด',path:'/404',index:false,status:404,body:'<h1>ไม่พบหน้าที่ต้องการ</h1><p>ลิงก์อาจถูกย้าย หรือประกาศอาจถูกปิดแล้ว</p>'+home+

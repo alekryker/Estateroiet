@@ -36,7 +36,6 @@ jobs:
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           ESTATE_API_BASE: ${{ vars.ESTATE_API_BASE }}
-          ESTATE_LINE_URL: ${{ vars.ESTATE_LINE_URL }}
         run: npm run build:pages && npm run check:pages
       - uses: actions/upload-pages-artifact@v3
         with:

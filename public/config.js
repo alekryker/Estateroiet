@@ -1,1 +1,1 @@
-window.ESTATE_CONFIG={base:'',api:'',backend:true,lineUrl:''};
+window.ESTATE_CONFIG={base:'',api:'',backend:true};
