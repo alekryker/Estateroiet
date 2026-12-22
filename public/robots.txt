@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /sign
+Disallow: /sign.html
+Disallow: /api/documents
+Disallow: /examples/
+
+Sitemap: https://alekryker.github.io/Estateroiet/sitemap.xml
