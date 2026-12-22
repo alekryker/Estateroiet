@@ -7,6 +7,6 @@ export async function POST(req:Request){
  try{
   const password=(await req.formData()).get('password');
   const result=await signIn(req,typeof password==='string'?password.slice(0,500):'');
-  return 'cookie' in result?go('/admin.html',result.cookie):go('/admin?error='+result.error);
+  return 'cookie' in result?go('/admin',result.cookie):go('/admin?error='+result.error);
  }catch(e){console.error('sign-in failed',e);return go('/admin?error=server')}
 }

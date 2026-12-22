@@ -1,8 +1,8 @@
 // Builds the public website for GitHub Pages into dist-pages/.
-// The SEO pages come from the same route handlers the Worker uses, run once against an
-// in-memory database, so both hosts render identical HTML. Admin, signing and the API stay on the Worker.
+// The SEO pages come from the same route handlers the backend uses, run once against an
+// in-memory database, so listing pages need no server. Admin, signing and the API run on Netlify.
 //   SITE_URL         public address, e.g. https://alekryker.github.io/Estateroiet
-//   ESTATE_API_BASE  origin of the deployed Worker; empty = no backend connected yet
+//   ESTATE_API_BASE  origin of the backend; defaults to netlify/site.json, empty = none connected yet
 import {cp,mkdir,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -13,7 +13,8 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),out=join(root,'
 const DEFAULT_SITE='https://alekryker.github.io/Estateroiet';
 const site=(process.env.SITE_URL||DEFAULT_SITE).replace(/\/+$/,'');
 const base=new URL(site).pathname.replace(/\/+$/,'');
-const api=process.env.ESTATE_API_BASE?new URL(process.env.ESTATE_API_BASE).origin:'';
+const backend=process.env.ESTATE_API_BASE??JSON.parse(await readFile(join(root,'netlify/site.json'),'utf8')).api;
+const api=backend?new URL(backend).origin:'';
 if(api&&!api.startsWith('https://')&&!api.startsWith('http://localhost')&&!api.startsWith('http://127.0.0.1'))throw new Error('ESTATE_API_BASE must use https');
 
 // 1. Published listings. A failure stops the build, which leaves the current site online.
@@ -47,7 +48,7 @@ const routes=await import(pathToFileURL(join(work,'routes.mjs')).href);
 
 // 3. Static files. The real admin and signing pages only work next to the API; section 5 builds a demo of them.
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
-for(const f of ['app.js','contact.js','rental-example.js','style.css','seo.css','favicon.svg','images'])await cp(join(root,'public',f),join(out,f),{recursive:true});
+for(const f of ['app.js','contact.js','photo.js','rental-example.js','style.css','seo.css','favicon.svg','images'])await cp(join(root,'public',f),join(out,f),{recursive:true});
 for(const f of ['Broker-Agreement','House-Lease','Commission-Receipt'])await cp(join(root,'public/examples/ESTATE-ROIET-'+f+'-Example.pdf'),join(out,'examples/ESTATE-ROIET-'+f+'-Example.pdf'));
 const put=async(path,text)=>{const f=join(out,path);await mkdir(dirname(f),{recursive:true});await writeFile(f,text)};
 const localize=html=>html.replaceAll(DEFAULT_SITE,site)
@@ -83,7 +84,7 @@ await cp(join(root,'public/sign.js'),join(out,'demo/sign.js'));
 await put('demo/index.html',await adapt('admin.html',[
  ['href="/admin.css"','href="admin.css"'],['href="/"','href="'+base+'/index.html"'],['<main>','<main>'+notice.replace('</div>',' <button type="button" id="demoReset" style="text-decoration:underline;padding:4px 0">เริ่มข้อมูลใหม่</button></div>')],
  ['<form method="post" action="/api/session?action=logout"><button class="outline" type="submit">ออกจากระบบ</button></form>',''],
- ['<script src="/estate-documents.js">','<script src="demo-api.js"></script><script src="estate-documents.js">'],['src="/rental-example.js"','src="'+base+'/rental-example.js"'],['src="/admin.js"','src="admin.js"']]));
+ ['<script src="/estate-documents.js">','<script src="demo-api.js"></script><script src="estate-documents.js">'],['src="/rental-example.js"','src="'+base+'/rental-example.js"'],['src="/photo.js"','src="'+base+'/photo.js"'],['src="/admin.js"','src="admin.js"']]));
 await put('demo/admin.js',await adapt('admin.js',[["'/images/property-'","'"+base+"/images/property-'"],['const photo=p=>','const photo=p=>p.cover_data?p.cover_data:'],['<form method="post" action="/api/session?action=logout"><button class="outline" type="submit">ออกจากระบบ</button></form>',''],[' เชื่อมต่อฐานข้อมูลแล้ว',' โหมดทดลอง ไม่ได้เชื่อมต่อฐานข้อมูลจริง']]));
 await put('demo/estate-documents.js',await adapt('estate-documents.js',[["'/examples/","'"+base+"/examples/"],["location.origin+'/sign#'","new URL('sign.html',location.href).href+'#'"]]));
 await put('demo/sign.html',await adapt('sign.html',[['<body>','<body>'+notice],['<script src="/sign.js">','<script src="demo-api.js"></script><script src="sign.js">']]));

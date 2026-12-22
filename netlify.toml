@@ -1,0 +1,31 @@
+# Backend on Netlify: API, back office and document signing. The public website stays on GitHub Pages.
+# Netlify creates the Postgres database because package.json depends on @netlify/database, and applies
+# netlify/database/migrations before publishing. The only value to set by hand is ADMIN_PASSWORD.
+[build]
+  command = "npm run build:netlify"
+  publish = "dist-netlify/site"
+  # Exit code 0 skips the build. Deploys use the monthly allowance, so website-only changes skip it.
+  # Only production builds: previews would get a copy of the customer data.
+  ignore = "node scripts/netlify-ignore.mjs"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NETLIFY_NEXT_PLUGIN_SKIP = "true"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/"
+  to = "https://alekryker.github.io/Estateroiet/"
+  status = 302
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"

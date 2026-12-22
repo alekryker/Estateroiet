@@ -29,6 +29,13 @@
       "when": 1797944467600,
       "tag": "0003_exotic_smasher",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797946268610,
+      "tag": "0004_flashy_absorbing_man",
+      "breakpoints": true
     }
   ]
 }

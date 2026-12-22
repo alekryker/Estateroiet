@@ -40,11 +40,12 @@ const localBindingConfig = {
         },
       ]
     : [],
-  r2_buckets: r2
+  // Optional: without a bucket, files are kept in D1 (lib/estate/files.ts).
+  r2_buckets: r2 && env.CLOUDFLARE_R2_BUCKET
     ? [
         {
           binding: r2,
-          bucket_name: env.CLOUDFLARE_R2_BUCKET || "estateroiet-files",
+          bucket_name: env.CLOUDFLARE_R2_BUCKET,
         },
       ]
     : [],

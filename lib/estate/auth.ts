@@ -28,7 +28,7 @@ export const sameOrigin=(r:Request)=>{const o=r.headers.get('origin');return r.h
 export async function signIn(req:Request,password:string):Promise<{cookie:string}|{error:'config'|'locked'|'invalid'}>{
  if(!authConfigured())return {error:'config'};
  const now=Date.now(),ip=await hmac('ip:'+(req.headers.get('cf-connecting-ip')||'unknown'));
- const row=await env.DB!.prepare('INSERT INTO estate_login_attempts (id,attempts,window_start) VALUES (?1,1,?2) ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN window_start<?3 THEN 1 ELSE attempts+1 END,window_start=CASE WHEN window_start<?3 THEN ?2 ELSE window_start END RETURNING attempts').bind(ip,now,now-WINDOW_MS).first<{attempts:number}>();
+ const row=await env.DB!.prepare('INSERT INTO estate_login_attempts (id,attempts,window_start) VALUES (?1,1,?2) ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN estate_login_attempts.window_start<?3 THEN 1 ELSE estate_login_attempts.attempts+1 END,window_start=CASE WHEN estate_login_attempts.window_start<?3 THEN ?2 ELSE estate_login_attempts.window_start END RETURNING attempts').bind(ip,now,now-WINDOW_MS).first<{attempts:number}>();
  if(!row||row.attempts>MAX_ATTEMPTS)return {error:'locked'};
  if(!same(await hmac('pw:'+password),await hmac('pw:'+env.ADMIN_PASSWORD)))return {error:'invalid'};
  await env.DB!.prepare('DELETE FROM estate_login_attempts WHERE id=? OR window_start<?').bind(ip,now-WINDOW_MS).run();
@@ -36,3 +36,4 @@ export async function signIn(req:Request,password:string):Promise<{cookie:string
  return {cookie:COOKIE+'='+expires+'.'+await signature(expires)+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+SESSION_MS/1000};
 }
 export const clearCookie=COOKIE+'=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0';
+export const signInMessages:Record<string,string>={invalid:"รหัสผ่านไม่ถูกต้อง",locked:"ลองผิดหลายครั้งเกินไป กรุณารอ 15 นาที",config:"ยังไม่ได้ตั้งค่ารหัสผ่านหลังบ้านบน Server",server:"เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่"};

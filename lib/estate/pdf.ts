@@ -1,14 +1,14 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import {env} from 'cloudflare:workers';
+import {files} from './files';
 import {thaiFont} from './thai-font';
 export type EstateDocument={id:string;kind:string;title:string;body:string;data_hash:string;created_at:number};
 export type EstateSigner={id:string;document_id:string;role:string;expected_name:string;signed_at:number;signed_name:string;signature_hash:string;signature_key:string;consent:string};
 const bahtDate=(t:number)=>new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'});
 const bytes=(s:string)=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-// Angsana New is licensed, so it lives in the private bucket, not in this public repository.
+// Angsana New is licensed, so it lives in private file storage, not in this public repository.
 // Documents fall back to Noto Sans Thai (OFL) until the owner uploads it.
-const privateFont=async(name:string)=>{const f=await env.BUCKET?.get('fonts/'+name);return f?new Uint8Array(await f.arrayBuffer()):null};
+const privateFont=async(name:string)=>{const f=await files()?.get('fonts/'+name);return f?new Uint8Array(await f.arrayBuffer()):null};
 const ink=rgb(.08,.08,.08), muted=rgb(.32,.32,.32), rule=rgb(.68,.68,.68);
 export async function makePDF(doc:EstateDocument,signers:EstateSigner[],signatureImages:Map<string,Uint8Array>,final:boolean){
  const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit);

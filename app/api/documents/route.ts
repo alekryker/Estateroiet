@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import {files} from '../../../lib/estate/files';
 import {isAdmin,sameOrigin as originOK} from '../../../lib/estate/auth';
 import {makePDF,type EstateDocument,type EstateSigner} from '../../../lib/estate/pdf';
 export const dynamic='force-dynamic';
@@ -15,7 +16,7 @@ const randomPin=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%9000000
 type DocRow=EstateDocument & {property_id:string;status:string;draft_pdf_key:string;draft_pdf_hash:string;signed_pdf_key:string;signed_pdf_hash:string;completed_at:number};
 type SignerRow=EstateSigner & {token_hash:string;pin_hash:string;expires_at:number;attempts:number};
 const db=()=>{if(!env.DB)throw new Error('DB unavailable');return env.DB};
-const bucket=()=>{if(!env.BUCKET)throw new Error('R2 unavailable');return env.BUCKET};
+const bucket=()=>{const f=files();if(!f)throw new Error('File storage unavailable');return f};
 const getDoc=(id:string)=>db().prepare('SELECT * FROM estate_documents WHERE id=?').bind(id).first<DocRow>();
 const getSigners=async(id:string)=>(await db().prepare('SELECT * FROM estate_document_signers WHERE document_id=? ORDER BY rowid').bind(id).all<SignerRow>()).results;
 const safeSigners=(a:SignerRow[])=>a.map(s=>({id:s.id,role:s.role,expected_name:s.expected_name,signed_name:s.signed_name,signed_at:s.signed_at,expires_at:s.expires_at,attempts:s.attempts}));
@@ -53,7 +54,7 @@ async function finalize(id:string){
 }
 export async function GET(req:Request){
  if(!await isAdmin(req))return err('ไม่มีสิทธิ์เข้าถึงเอกสาร',403);
- if(!env.DB||!env.BUCKET)return err('ระบบเอกสารยังไม่พร้อม',503);
+ if(!env.DB)return err('ระบบเอกสารยังไม่พร้อม',503);
  const u=new URL(req.url),a=u.searchParams.get('action')||'list';
  try{
   if(a==='list'){const ds=(await db().prepare('SELECT * FROM estate_documents ORDER BY created_at DESC LIMIT 200').all<DocRow>()).results;
@@ -65,7 +66,7 @@ export async function GET(req:Request){
 }
 export async function POST(req:Request){
  if(!originOK(req))return err('คำขอไม่ได้มาจากเว็บไซต์นี้',403);
- if(!env.DB||!env.BUCKET)return err('ระบบเอกสารยังไม่พร้อม',503);
+ if(!env.DB)return err('ระบบเอกสารยังไม่พร้อม',503);
  const a=new URL(req.url).searchParams.get('action')||'';
  if(!['inspect','sign','signer-pdf'].includes(a)&&!await isAdmin(req))return err('ไม่มีสิทธิ์เข้าถึงเอกสาร',403);
  if(Number(req.headers.get('content-length')||0)>850000)return err('ข้อมูลมีขนาดใหญ่เกินไป',413);

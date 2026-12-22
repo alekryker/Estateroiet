@@ -1,4 +1,5 @@
 import {env} from "cloudflare:workers";
+import {files} from "../../../lib/estate/files";
 import {isAdmin as admin,sameOrigin} from "../../../lib/estate/auth";
 export const dynamic="force-dynamic";
 const districts=['เมืองร้อยเอ็ด','เกษตรวิสัย','ปทุมรัตต์','จตุรพักตรพิมาน','ธวัชบุรี','พนมไพร','โพนทอง','โพธิ์ชัย','หนองพอก','เสลภูมิ','สุวรรณภูมิ','เมืองสรวง','โพนทราย','อาจสามารถ','เมยวดี','ศรีสมเด็จ','จังหาร','เชียงขวัญ','หนองฮี','ทุ่งเขาหลวง'];
@@ -50,9 +51,9 @@ async function handleGet(req:Request){
  if(action==='image'){
    const id=trim(url.searchParams.get('id'),80);
    const p=await env.DB.prepare('SELECT cover_key,status FROM properties WHERE id=?').bind(id).first<{cover_key:string,status:string}>();
-   if(!p||!p.cover_key||(p.status!=='published'&&!await admin(req))||!env.BUCKET)return error('ไม่พบรูป',404);
-   const ob=await env.BUCKET.get(p.cover_key); if(!ob)return error('ไม่พบรูป',404);
-   return new Response(ob.body,{headers:{'Content-Type':ob.httpMetadata?.contentType||'image/jpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+   if(!p||!p.cover_key||(p.status!=='published'&&!await admin(req)))return error('ไม่พบรูป',404);
+   const ob=await files()!.get(p.cover_key); if(!ob)return error('ไม่พบรูป',404);
+   return new Response(ob.body,{headers:{'Content-Type':ob.httpMetadata?.contentType||'image/jpeg','Cache-Control':p.status==='published'?'public, max-age=300':'no-store','X-Content-Type-Options':'nosniff'}});
  }
  if(action==='list'){
    const {results}=await env.DB.prepare("SELECT * FROM properties WHERE status='published' ORDER BY created_at DESC LIMIT 1000").all();
@@ -105,18 +106,17 @@ async function handlePost(req:Request){
    let key=previous?.cover_key||'',uploadedKey='';
    const f=d.get('cover');
    if(f instanceof File&&f.size){
-     if(!env.BUCKET)return error('ระบบรูปภาพยังไม่พร้อม',503);
-     if(f.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type))return error('รองรับ JPG, PNG, WebP ไม่เกิน 5 MB');
+          if(f.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.type))return error('รองรับ JPG, PNG, WebP ไม่เกิน 5 MB');
      const bytes=await f.arrayBuffer(); const b=new Uint8Array(bytes);
      const valid=f.type==='image/jpeg'?b[0]===255&&b[1]===216:f.type==='image/png'?b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71:b[0]===82&&b[1]===73&&b[2]===70&&b[3]===70&&b[8]===87&&b[9]===69&&b[10]===66&&b[11]===80;
      if(!valid)return error('ไฟล์รูปภาพไม่ถูกต้อง');
-     uploadedKey='properties/'+id+'/'+crypto.randomUUID();await env.BUCKET.put(uploadedKey,bytes,{httpMetadata:{contentType:f.type}});key=uploadedKey;
+     uploadedKey='properties/'+id+'/'+crypto.randomUUID();await files()!.put(uploadedKey,bytes,{httpMetadata:{contentType:f.type}});key=uploadedKey;
    }
    try{
      if(previous){await env.DB.prepare('UPDATE properties SET title=?,type=?,mode=?,district=?,price=?,beds=?,baths=?,area=?,description=?,photo=?,cover_key=?,status=?,owner_name=?,owner_contact=?,commission=?,paid=?,updated_at=? WHERE id=?').bind(title,type,mode,district,price,beds,baths,area,description,fallbackPhoto[type]??0,key,status,ownerName,ownerContact,commission,paid,now,id).run()}
      else{await env.DB.prepare('INSERT INTO properties (id,title,type,mode,district,price,beds,baths,area,description,photo,cover_key,status,owner_name,owner_contact,commission,paid,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,title,type,mode,district,price,beds,baths,area,description,fallbackPhoto[type]??0,key,status,ownerName,ownerContact,commission,paid,now,now).run()}
-   }catch(e){if(uploadedKey&&env.BUCKET)await env.BUCKET.delete(uploadedKey).catch(()=>{});throw e}
-   if(uploadedKey&&previous?.cover_key&&env.BUCKET)await env.BUCKET.delete(previous.cover_key).catch(()=>{});
+   }catch(e){if(uploadedKey&&files())await files()!.delete(uploadedKey).catch(()=>{});throw e}
+   if(uploadedKey&&previous?.cover_key&&files())await files()!.delete(previous.cover_key).catch(()=>{});
    return json({ok:true,id},previous?200:201);
  }
  return error('ไม่พบเส้นทาง',404);

@@ -47,6 +47,10 @@ yarn-error.log*
 # GitHub Pages build output
 /dist-pages/
 
+# Netlify build output and local link
+/dist-netlify/
+/.netlify/
+
 # Licensed fonts and real documents must never be published
 /private-fonts/
 angsana-font.ts
